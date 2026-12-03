@@ -1,0 +1,61 @@
+name: Update HiGHS
+
+# Opens a PR bumping the HiGHS submodule (and the crate version) whenever
+# ERGO-Code/HiGHS publishes a new release.
+on:
+  schedule:
+    - cron: "0 6 * * *"
+  workflow_dispatch:
+  # Lets the HiGHS release workflow trigger this immediately instead of waiting for the cron.
+  repository_dispatch:
+    types: [highs-release]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  bump:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+
+      - name: Find latest HiGHS release
+        id: highs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(gh release view --repo ERGO-Code/HiGHS --json tagName -q .tagName)
+          sha=$(gh api "repos/ERGO-Code/HiGHS/commits/$tag" -q .sha)
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "version=${tag#v}" >> "$GITHUB_OUTPUT"
+          if [ "$sha" != "$(git rev-parse HEAD:HiGHS)" ]; then
+            echo "update=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Bump submodule and crate version
+        if: steps.highs.outputs.update == 'true'
+        env:
+          TAG: ${{ steps.highs.outputs.tag }}
+          VERSION: ${{ steps.highs.outputs.version }}
+        run: |
+          git -C HiGHS fetch --depth 1 origin tag "$TAG"
+          git -C HiGHS checkout "$TAG"
+          sed -i "0,/^version = .*/s//version = \"$VERSION\"/" Cargo.toml
+
+      - name: Open PR
+        if: steps.highs.outputs.update == 'true'
+        uses: peter-evans/create-pull-request@v7
+        with:
+          # PRs opened with the default GITHUB_TOKEN don't trigger CI, so use a PAT
+          # (or GitHub App token) with contents + pull-requests write on this repo.
+          token: ${{ secrets.HIGHS_BUMP_TOKEN }}
+          branch: update-highs-${{ steps.highs.outputs.tag }}
+          commit-message: Update vendored HiGHS to ${{ steps.highs.outputs.tag }}
+          title: Update vendored HiGHS to ${{ steps.highs.outputs.tag }}
+          body: |
+            Bumps the HiGHS submodule to [${{ steps.highs.outputs.tag }}](https://github.com/ERGO-Code/HiGHS/releases/tag/${{ steps.highs.outputs.tag }}) and the crate version to ${{ steps.highs.outputs.version }}.
+
+            Check the C API diff for anything that needs a test or a README note.
