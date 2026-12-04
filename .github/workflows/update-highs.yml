@@ -3,8 +3,6 @@ name: Update HiGHS
 # Opens a PR bumping the HiGHS submodule (and the crate version) whenever
 # ERGO-Code/HiGHS publishes a new release.
 on:
-  schedule:
-    - cron: "0 6 * * *"
   workflow_dispatch:
   # Lets the HiGHS release workflow trigger this immediately instead of waiting for the cron.
   repository_dispatch:
