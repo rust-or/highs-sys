@@ -108,6 +108,8 @@ fn build() -> bool {
     if emscripten {
         dst.no_default_flags(true);
         dst.cxxflag("-fexceptions");
+        // Emscripten reports x86 by default, which makes HiGHS >=1.16.1 add -msse2 (rejected by em++).
+        dst.define("EMSCRIPTEN_SYSTEM_PROCESSOR", "wasm32");
     }
 
     // Avoid using downstream project's profile setting for HiGHS build.
