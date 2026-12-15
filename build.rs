@@ -117,11 +117,13 @@ fn build() -> bool {
         dst.profile("Release");
     }
 
+    // Otherwise HiGHS dlopens a shared extras library at runtime: a -sys crate cannot
+    // put it on the consumer's library search path, and without `hipo` HiGHS would
+    // pick up any matching system copy, enabling HiPO the build did not ask for.
+    dst.define("BUILD_SHARED_EXTRAS_LIB", "OFF");
+
     if cfg!(feature = "hipo") {
         dst.define("HIPO", "ON");
-        // HiGHS would dlopen a shared extras library at runtime, and a -sys crate
-        // cannot put it on the consumer's library search path.
-        dst.define("BUILD_SHARED_EXTRAS_LIB", "OFF");
         // Apple uses Accelerate. Elsewhere, a system BLAS may lack CBLAS and its
         // link line is not exported by HiGHS' CMake, so build OpenBLAS statically.
         if !apple {
@@ -159,9 +161,11 @@ fn build() -> bool {
     println!("cargo:rustc-link-search=native={}/lib", dst.display());
     println!("cargo:rustc-link-search=native={}/lib64", dst.display());
     println!("cargo:rustc-link-lib=static=highs");
+    // With BUILD_SHARED_EXTRAS_LIB off, highs calls into a static highs_extras; without
+    // `hipo` it holds only stubs that report HiPO as unavailable.
+    println!("cargo:rustc-link-lib=static=highs_extras");
 
     if cfg!(feature = "hipo") {
-        println!("cargo:rustc-link-lib=static=highs_extras");
         if apple {
             println!("cargo:rustc-link-lib=framework=Accelerate");
         } else {
